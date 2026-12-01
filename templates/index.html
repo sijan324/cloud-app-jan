@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azure Blob File Manager</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1f2937; padding: 2rem 1rem; }
+    .container { max-width: 920px; margin: 0 auto; background: #fff; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.06); }
+    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+    .sub { color: #6b7280; margin-bottom: 1.5rem; font-size: 0.92rem; }
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; background: #fafafa; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    input[type="text"], input[type="number"] { padding: 0.55rem 0.75rem; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 0.55rem 0.95rem; font-size: 0.9rem; font-weight: 600; background: #2563eb; color: #fff; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #e5e7eb; color: #111827; }
+    button.secondary:hover { background: #d1d5db; }
+    button.danger { background: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    .progress-wrap { width: 100%; background: #e5e7eb; border-radius: 999px; height: 10px; margin-top: 0.75rem; overflow: hidden; display: none; }
+    .progress-bar { height: 100%; width: 0%; background: #16a34a; transition: width 0.2s; }
+    #statusBanner { margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 8px; display: none; font-size: 0.92rem; }
+    .ok { background: #dcfce7; color: #166534; display: block !important; }
+    .err { background: #fee2e2; color: #991b1b; display: block !important; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+    th, td { text-align: left; padding: 0.7rem 0.5rem; border-bottom: 1px solid #e5e7eb; font-size: 0.9rem; }
+    th { color: #4b5563; font-size: 0.82rem; text-transform: uppercase; }
+    .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .share-box { margin-top: 1rem; padding: 1rem; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 8px; display: none; }
+    .share-url { width: 100%; margin: 0.5rem 0; font-family: monospace; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Azure Blob Storage File Manager</h1>
+    <div class="sub">Container: <strong>{{ container_name }}</strong> · Default SAS Expiry: <strong>{{ expiry_minutes }} min</strong></div>
+
+    <div id="statusBanner"></div>
+
+    <form id="uploadForm" class="card">
+      <strong>Upload File</strong>
+      <div class="row" style="margin-top: 0.75rem;">
+        <input type="file" id="fileInput" name="file" required />
+        <input type="text" id="noteInput" name="note" placeholder="Optional note / metadata" />
+        <button type="submit">Upload</button>
+      </div>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+    </form>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Uploaded Files</strong>
+        <div class="row">
+          <input type="text" id="searchInput" placeholder="Search file name..." />
+          <button type="button" class="secondary" onclick="loadFiles()">Refresh</button>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Size (bytes)</th>
+            <th>Note</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="fileTableBody">
+          <tr><td colspan="4">Loading files...</td></tr>
+        </tbody>
+      </table>
+
+      <div class="share-box" id="shareBox">
+        <div><strong>Temporary Share Link (SAS)</strong> — Expires: <span id="shareExpiry"></span></div>
+        <input type="text" id="shareUrlInput" class="share-url" readonly />
+        <button type="button" onclick="copyShareUrl()">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const banner = document.getElementById("statusBanner");
+    function showBanner(msg, isError = false) {
+      banner.textContent = msg;
+      banner.className = isError ? "err" : "ok";
+    }
+
+    async function loadFiles() {
+      const q = encodeURIComponent(document.getElementById("searchInput").value.trim());
+      const res = await fetch(`/api/files?search=${q}`);
+      const data = await res.json();
+      const tbody = document.getElementById("fileTableBody");
+      if (!data.files || data.files.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4">No files found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = data.files.map(f => `
+        <tr>
+          <td>${escapeHtml(f.name)}</td>
+          <td>${f.size}</td>
+          <td>${escapeHtml(f.metadata?.note || "-")}</td>
+          <td class="actions">
+            <a href="/api/download/${encodeURIComponent(f.name)}"><button type="button" class="secondary">Download</button></a>
+            <button type="button" onclick="shareFile('${escapeJs(f.name)}')">Share Link</button>
+            <button type="button" class="danger" onclick="deleteFile('${escapeJs(f.name)}')">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("uploadForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("fileInput");
+      if (!fileInput.files.length) return;
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      formData.append("note", document.getElementById("noteInput").value);
+
+      const xhr = new XMLHttpRequest();
+      const wrap = document.getElementById("progressWrap");
+      const bar = document.getElementById("progressBar");
+      wrap.style.display = "block";
+      bar.style.width = "0%";
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          bar.style.width = `${Math.round((ev.loaded / ev.total) * 100)}%`;
+        }
+      };
+
+      xhr.onload = () => {
+        const resp = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status >= 200 && xhr.status < 300) {
+          showBanner(resp.message || "Uploaded.");
+          fileInput.value = "";
+          document.getElementById("noteInput").value = "";
+          loadFiles();
+        } else {
+          showBanner(resp.error || "Upload failed.", true);
+        }
+        setTimeout(() => { wrap.style.display = "none"; bar.style.width = "0%"; }, 800);
+      };
+
+      xhr.open("POST", "/api/upload");
+      xhr.send(formData);
+    });
+
+    async function deleteFile(name) {
+      if (!confirm(`Delete "${name}" permanently?`)) return;
+      const res = await fetch(`/api/delete/${encodeURIComponent(name)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (res.ok) {
+        showBanner(data.message);
+        loadFiles();
+      } else {
+        showBanner(data.error || "Delete failed.", true);
+      }
+    }
+
+    async function shareFile(name) {
+      const res = await fetch(`/api/share/${encodeURIComponent(name)}`);
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById("shareBox").style.display = "block";
+        document.getElementById("shareUrlInput").value = data.sas_url;
+        document.getElementById("shareExpiry").textContent = data.expires_at;
+      } else {
+        showBanner(data.error || "Could not generate link.", true);
+      }
+    }
+
+    function copyShareUrl() {
+      const input = document.getElementById("shareUrlInput");
+      input.select();
+      navigator.clipboard.writeText(input.value);
+      showBanner("Temporary share link copied to clipboard.");
+    }
+
+    document.getElementById("searchInput").addEventListener("input", loadFiles);
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    function escapeJs(s) {
+      return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    loadFiles();
+  </script>
+</body>
+</html>

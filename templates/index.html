@@ -3,191 +3,469 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Azure Blob File Manager</title>
+  <title>Cloud File Manager — Azure Blob Storage</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #f4f6f9; color: #1f2937; padding: 2rem 1rem; }
-    .container { max-width: 920px; margin: 0 auto; background: #fff; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.06); }
-    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
-    .sub { color: #6b7280; margin-bottom: 1.5rem; font-size: 0.92rem; }
-    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; background: #fafafa; }
-    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
-    input[type="text"], input[type="number"] { padding: 0.55rem 0.75rem; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
-    button { cursor: pointer; border: none; border-radius: 8px; padding: 0.55rem 0.95rem; font-size: 0.9rem; font-weight: 600; background: #2563eb; color: #fff; }
-    button:hover { background: #1d4ed8; }
-    button.secondary { background: #e5e7eb; color: #111827; }
-    button.secondary:hover { background: #d1d5db; }
-    button.danger { background: #dc2626; }
-    button.danger:hover { background: #b91c1c; }
-    .progress-wrap { width: 100%; background: #e5e7eb; border-radius: 999px; height: 10px; margin-top: 0.75rem; overflow: hidden; display: none; }
-    .progress-bar { height: 100%; width: 0%; background: #16a34a; transition: width 0.2s; }
-    #statusBanner { margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 8px; display: none; font-size: 0.92rem; }
-    .ok { background: #dcfce7; color: #166534; display: block !important; }
-    .err { background: #fee2e2; color: #991b1b; display: block !important; }
-    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
-    th, td { text-align: left; padding: 0.7rem 0.5rem; border-bottom: 1px solid #e5e7eb; font-size: 0.9rem; }
-    th { color: #4b5563; font-size: 0.82rem; text-transform: uppercase; }
-    .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-    .share-box { margin-top: 1rem; padding: 1rem; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 8px; display: none; }
-    .share-url { width: 100%; margin: 0.5rem 0; font-family: monospace; font-size: 0.82rem; }
+    :root {
+      --bg-main: #040916;
+      --bg-sidebar: #060c1d;
+      --bg-card: #0b1326;
+      --bg-card-hover: #101b36;
+      --border: #16223f;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --text-primary: #f1f5f9;
+      --text-secondary: #8b9bb4;
+      --text-muted: #5b6b88;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: var(--bg-main); color: var(--text-primary); display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 250px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 14px;
+      position: fixed;
+      top: 0; bottom: 0; left: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 4px 10px 22px; border-bottom: 1px solid var(--border); }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; color: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+    }
+    .brand-title { font-weight: 700; font-size: 14px; color: #fff; }
+    .brand-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+
+    .nav-section { margin-top: 22px; }
+    .nav-label { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-muted); padding: 0 12px 8px; text-transform: uppercase; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 10px;
+      color: var(--text-secondary); font-size: 13.5px; font-weight: 500;
+      cursor: pointer; transition: 0.15s; margin-bottom: 4px; border: 1px solid transparent;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.03); color: #fff; }
+    .nav-item.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.22), rgba(37, 99, 235, 0.08));
+      color: #60a5fa; border-color: rgba(59, 130, 246, 0.25);
+    }
+
+    .profile-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .profile-left { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: #2563eb; color: #fff; font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .profile-name { font-size: 13px; font-weight: 600; }
+    .profile-role { font-size: 11px; color: var(--text-secondary); }
+
+    /* Main Content */
+    .main { margin-left: 250px; flex: 1; padding: 28px 42px 60px; max-width: 1280px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 22px; border-bottom: 1px solid var(--border);
+    }
+    .ws-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #3b82f6; text-transform: uppercase; }
+    .page-title { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    .page-title span { color: #60a5fa; }
+    .page-sub { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+
+    .top-actions { display: flex; align-items: center; gap: 12px; }
+    .user-meta { text-align: right; }
+    .user-meta div:first-child { font-size: 13px; font-weight: 600; }
+    .user-meta div:last-child { font-size: 11px; color: var(--text-secondary); }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--bg-card); border: 1px solid var(--border);
+      color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .logout-btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary);
+      padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .logout-btn:hover { border-color: #334155; background: var(--bg-card-hover); }
+
+    /* Welcome Row */
+    .welcome-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 26px; }
+    .welcome-tag { font-size: 12px; color: #60a5fa; font-weight: 600; }
+    .welcome-name { font-size: 26px; font-weight: 800; margin-top: 2px; }
+    .welcome-desc { font-size: 13.5px; color: var(--text-secondary); margin-top: 4px; }
+    .status-pill { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* Storage Card */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px 24px; margin-top: 20px;
+    }
+    .storage-top { display: flex; justify-content: space-between; align-items: center; }
+    .storage-left { display: flex; align-items: center; gap: 14px; }
+    .storage-icon {
+      width: 40px; height: 40px; border-radius: 10px; background: var(--blue-soft);
+      color: #60a5fa; display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .storage-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge { background: #16223f; color: #94a3b8; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .storage-sub { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+    .storage-right { text-align: right; }
+    .storage-right strong { font-size: 14px; color: #fff; }
+    .storage-right span { font-size: 13px; color: var(--text-secondary); }
+    .storage-right div:last-child { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    .progress-track { width: 100%; height: 6px; background: #141f3a; border-radius: 999px; margin: 16px 0 10px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #60a5fa); width: 1%; border-radius: 999px; transition: width 0.3s; }
+    .storage-foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
+
+    /* Upload Section */
+    .section-heading { font-size: 15px; font-weight: 700; margin-top: 28px; margin-bottom: 12px; }
+    .upload-label { font-size: 13.5px; font-weight: 600; margin-bottom: 14px; }
+    .dropzone {
+      border: 1.5px dashed #1e315c; background: rgba(6, 12, 29, 0.65);
+      border-radius: 12px; padding: 34px 20px; text-align: center;
+      cursor: pointer; transition: 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--blue); background: rgba(37, 99, 235, 0.08); }
+    .drop-icon {
+      width: 42px; height: 42px; border-radius: 10px; background: #111d3a;
+      color: #60a5fa; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 18px; margin-bottom: 12px;
+    }
+    .drop-main { font-size: 14px; font-weight: 600; color: #e2e8f0; }
+    .drop-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+    .upload-controls {
+      display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;
+    }
+    .input {
+      background: #060c1d; border: 1px solid var(--border); color: #fff;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; flex: 1; min-width: 200px;
+    }
+    .input:focus { outline: none; border-color: var(--blue); }
+    .btn-primary {
+      background: #2563eb; color: #fff; border: none; padding: 10px 20px;
+      border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+
+    /* Toast & Share Box */
+    .banner {
+      margin-top: 14px; padding: 12px 16px; border-radius: 10px; font-size: 13px;
+      background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7;
+      display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .banner.error { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+    .share-url { background: #040916; padding: 6px 10px; border-radius: 6px; color: #93c5fd; font-family: monospace; font-size: 12px; word-break: break-all; }
+
+    /* Files Table */
+    .files-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--text-secondary); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    td { padding: 13px 12px; border-bottom: 1px solid rgba(22, 34, 63, 0.7); vertical-align: middle; }
+    tr:hover td { background: rgba(255,255,255,0.015); }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-sm {
+      padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: #0f1933; color: #e2e8f0; cursor: pointer; text-decoration: none;
+    }
+    .btn-sm:hover { border-color: #3b82f6; color: #60a5fa; }
+    .btn-del:hover { border-color: var(--red); color: #f87171; }
+
+    @media (max-width: 820px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; padding: 20px; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Azure Blob Storage File Manager</h1>
-    <div class="sub">Container: <strong>{{ container_name }}</strong> · Default SAS Expiry: <strong>{{ expiry_minutes }} min</strong></div>
 
-    <div id="statusBanner"></div>
-
-    <form id="uploadForm" class="card">
-      <strong>Upload File</strong>
-      <div class="row" style="margin-top: 0.75rem;">
-        <input type="file" id="fileInput" name="file" required />
-        <input type="text" id="noteInput" name="note" placeholder="Optional note / metadata" />
-        <button type="submit">Upload</button>
-      </div>
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-bar" id="progressBar"></div>
-      </div>
-    </form>
-
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <strong>Uploaded Files</strong>
-        <div class="row">
-          <input type="text" id="searchInput" placeholder="Search file name..." />
-          <button type="button" class="secondary" onclick="loadFiles()">Refresh</button>
+  <!-- Left Sidebar -->
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="brand-icon">&#9729;</div>
+        <div>
+          <div class="brand-title">Cloud File Manager</div>
+          <div class="brand-sub">Azure Blob Storage</div>
         </div>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Size (bytes)</th>
-            <th>Note</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="fileTableBody">
-          <tr><td colspan="4">Loading files...</td></tr>
-        </tbody>
-      </table>
+      <div class="nav-section">
+        <div class="nav-label">Workspace</div>
+        <div class="nav-item active" onclick="setTab(this, 'home')">&#8962; Home</div>
+        <div class="nav-item" onclick="setTab(this, 'files')">&#128193; My Files</div>
+        <div class="nav-item" onclick="setTab(this, 'public')">&#127760; Public Files</div>
+      </div>
 
-      <div class="share-box" id="shareBox">
-        <div><strong>Temporary Share Link (SAS)</strong> — Expires: <span id="shareExpiry"></span></div>
-        <input type="text" id="shareUrlInput" class="share-url" readonly />
-        <button type="button" onclick="copyShareUrl()">Copy Link</button>
+      <div class="nav-section">
+        <div class="nav-label">Administration</div>
+        <div class="nav-item" onclick="setTab(this, 'admin')">&#128737; Admin Dashboard</div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">Account</div>
+        <div class="nav-item" onclick="setTab(this, 'settings')">&#9881; Settings</div>
       </div>
     </div>
-  </div>
+
+    <div class="profile-box">
+      <div class="profile-left">
+        <div class="avatar">S</div>
+        <div>
+          <div class="profile-name">Sijan</div>
+          <div class="profile-role">Admin</div>
+        </div>
+      </div>
+      <span style="color: var(--text-secondary); font-size: 14px;">&#9788;</span>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="ws-tag">Cloud Workspace</div>
+        <div class="page-title">Cloud File <span>Manager</span></div>
+        <div class="page-sub">Secure cloud storage powered by Azure Blob Storage</div>
+      </div>
+      <div class="top-actions">
+        <div class="user-meta">
+          <div>Sijan</div>
+          <div>Admin</div>
+        </div>
+        <div class="icon-btn" title="Theme">&#9790;</div>
+        <button class="logout-btn" onclick="loadFiles()">Refresh</button>
+      </div>
+    </div>
+
+    <div class="welcome-row">
+      <div>
+        <div class="welcome-tag">Welcome back</div>
+        <div class="welcome-name">Sijan</div>
+        <div class="welcome-desc">Manage your files, upload new documents, and keep everything organized in your cloud workspace.</div>
+      </div>
+      <div class="status-pill"><span class="dot"></span> Storage connected</div>
+    </div>
+
+    <!-- Storage Quota Card -->
+    <div class="card">
+      <div class="storage-top">
+        <div class="storage-left">
+          <div class="storage-icon">&#128190;</div>
+          <div>
+            <div class="storage-title">Storage <span class="badge" id="file-count-badge">0 files</span></div>
+            <div class="storage-sub">Your current cloud storage usage</div>
+          </div>
+        </div>
+        <div class="storage-right">
+          <div><strong id="used-size">0.00 MB</strong> <span>/ 5.00 GB</span></div>
+          <div>Storage available</div>
+        </div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="storage-foot">
+        <span id="used-pct">0.0% used</span>
+        <span id="rem-size">5.00 GB remaining</span>
+      </div>
+    </div>
+
+    <!-- Upload Card -->
+    <div class="section-heading">Upload files or folders</div>
+    <div class="card">
+      <div class="upload-label">Upload to cloud</div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()">
+        <div class="drop-icon">&#9729;&#8593;</div>
+        <div class="drop-main" id="selected-label">Drag files here or choose from your computer</div>
+        <div class="drop-sub">Supports documents, images, archives, and media</div>
+        <input type="file" id="file-input" hidden onchange="handleFileSelect(this.files[0])" />
+      </div>
+
+      <div class="upload-controls">
+        <input type="text" id="note-input" class="input" placeholder="Optional file description or note..." />
+        <button class="btn-primary" onclick="uploadFile()">Upload File</button>
+      </div>
+
+      <div class="banner" id="banner">
+        <span id="banner-text"></span>
+        <button class="btn-sm" id="copy-btn" style="display:none;" onclick="copyShareUrl()">Copy SAS Link</button>
+      </div>
+    </div>
+
+    <!-- Files List Card -->
+    <div class="section-heading">Stored Files</div>
+    <div class="card">
+      <div class="files-header">
+        <div style="font-size:13.5px; font-weight:600;">Azure Blob Container Files</div>
+        <input type="text" id="search-input" class="input" style="max-width: 280px;" placeholder="Search files by name..." oninput="loadFiles()" />
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>File Name</th>
+              <th>Note</th>
+              <th>Size</th>
+              <th>Last Modified</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="files-tbody">
+            <tr><td colspan="5" style="color: var(--text-secondary);">Loading files...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
 
   <script>
-    const banner = document.getElementById("statusBanner");
-    function showBanner(msg, isError = false) {
-      banner.textContent = msg;
-      banner.className = isError ? "err" : "ok";
+    let chosenFile = null;
+    let latestShareUrl = '';
+    const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB display quota
+
+    function setTab(el) {
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      el.classList.add('active');
     }
 
-    async function loadFiles() {
-      const q = encodeURIComponent(document.getElementById("searchInput").value.trim());
-      const res = await fetch(`/api/files?search=${q}`);
-      const data = await res.json();
-      const tbody = document.getElementById("fileTableBody");
-      if (!data.files || data.files.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4">No files found.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = data.files.map(f => `
-        <tr>
-          <td>${escapeHtml(f.name)}</td>
-          <td>${f.size}</td>
-          <td>${escapeHtml(f.metadata?.note || "-")}</td>
-          <td class="actions">
-            <a href="/api/download/${encodeURIComponent(f.name)}"><button type="button" class="secondary">Download</button></a>
-            <button type="button" onclick="shareFile('${escapeJs(f.name)}')">Share Link</button>
-            <button type="button" class="danger" onclick="deleteFile('${escapeJs(f.name)}')">Delete</button>
-          </td>
-        </tr>
-      `).join("");
+    function handleFileSelect(file) {
+      if (!file) return;
+      chosenFile = file;
+      document.getElementById('selected-label').textContent = `Selected: ${file.name} (${formatBytes(file.size)})`;
     }
 
-    document.getElementById("uploadForm").addEventListener("submit", (e) => {
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
       e.preventDefault();
-      const fileInput = document.getElementById("fileInput");
-      if (!fileInput.files.length) return;
-
-      const formData = new FormData();
-      formData.append("file", fileInput.files[0]);
-      formData.append("note", document.getElementById("noteInput").value);
-
-      const xhr = new XMLHttpRequest();
-      const wrap = document.getElementById("progressWrap");
-      const bar = document.getElementById("progressBar");
-      wrap.style.display = "block";
-      bar.style.width = "0%";
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) {
-          bar.style.width = `${Math.round((ev.loaded / ev.total) * 100)}%`;
-        }
-      };
-
-      xhr.onload = () => {
-        const resp = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300) {
-          showBanner(resp.message || "Uploaded.");
-          fileInput.value = "";
-          document.getElementById("noteInput").value = "";
-          loadFiles();
-        } else {
-          showBanner(resp.error || "Upload failed.", true);
-        }
-        setTimeout(() => { wrap.style.display = "none"; bar.style.width = "0%"; }, 800);
-      };
-
-      xhr.open("POST", "/api/upload");
-      xhr.send(formData);
+      dz.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files[0]);
     });
 
-    async function deleteFile(name) {
-      if (!confirm(`Delete "${name}" permanently?`)) return;
-      const res = await fetch(`/api/delete/${encodeURIComponent(name)}`, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        showBanner(data.message);
-        loadFiles();
-      } else {
-        showBanner(data.error || "Delete failed.", true);
-      }
-    }
-
-    async function shareFile(name) {
-      const res = await fetch(`/api/share/${encodeURIComponent(name)}`);
-      const data = await res.json();
-      if (res.ok) {
-        document.getElementById("shareBox").style.display = "block";
-        document.getElementById("shareUrlInput").value = data.sas_url;
-        document.getElementById("shareExpiry").textContent = data.expires_at;
-      } else {
-        showBanner(data.error || "Could not generate link.", true);
-      }
+    function showBanner(html, isError = false, shareUrl = '') {
+      const b = document.getElementById('banner');
+      const copyBtn = document.getElementById('copy-btn');
+      b.className = isError ? 'banner error' : 'banner';
+      b.style.display = 'flex';
+      document.getElementById('banner-text').innerHTML = html;
+      latestShareUrl = shareUrl;
+      copyBtn.style.display = shareUrl ? 'inline-block' : 'none';
     }
 
     function copyShareUrl() {
-      const input = document.getElementById("shareUrlInput");
-      input.select();
-      navigator.clipboard.writeText(input.value);
-      showBanner("Temporary share link copied to clipboard.");
+      if (!latestShareUrl) return;
+      navigator.clipboard.writeText(latestShareUrl);
+      document.getElementById('copy-btn').textContent = 'Copied!';
+      setTimeout(() => document.getElementById('copy-btn').textContent = 'Copy SAS Link', 1800);
     }
 
-    document.getElementById("searchInput").addEventListener("input", loadFiles);
-
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    function formatBytes(bytes) {
+      if (!bytes) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return (bytes / Math.pow(1024, i)).toFixed(2) + ' ' + units[i];
     }
-    function escapeJs(s) {
-      return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+    async function loadFiles() {
+      const q = document.getElementById('search-input').value || '';
+      const res = await fetch(`/api/files?search=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const files = data.files || data || [];
+      const tbody = document.getElementById('files-tbody');
+
+      let totalBytes = 0;
+      files.forEach(f => totalBytes += (f.size || 0));
+
+      document.getElementById('file-count-badge').textContent = `${files.length} file${files.length === 1 ? '' : 's'}`;
+      document.getElementById('used-size').textContent = formatBytes(totalBytes);
+      const pct = Math.min((totalBytes / MAX_BYTES) * 100, 100);
+      document.getElementById('progress-fill').style.width = `${Math.max(pct, files.length ? 1.5 : 0)}%`;
+      document.getElementById('used-pct').textContent = `${pct.toFixed(1)}% used`;
+      document.getElementById('rem-size').textContent = `${formatBytes(Math.max(MAX_BYTES - totalBytes, 0))} remaining`;
+
+      if (!files.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color: var(--text-secondary);">No files found in container.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = files.map(f => {
+        const name = f.name;
+        const note = (f.metadata && f.metadata.note) ? f.metadata.note : (f.note || '—');
+        const modified = f.last_modified ? new Date(f.last_modified).toLocaleString() : '—';
+        return `
+          <tr>
+            <td style="font-weight:600; color:#fff;">${name}</td>
+            <td style="color:var(--text-secondary);">${note}</td>
+            <td>${formatBytes(f.size)}</td>
+            <td style="color:var(--text-secondary);">${modified}</td>
+            <td>
+              <div class="actions">
+                <a class="btn-sm" href="/api/download/${encodeURIComponent(name)}">Download</a>
+                <button class="btn-sm" onclick="shareFile('${encodeURIComponent(name)}')">Share Link</button>
+                <button class="btn-sm btn-del" onclick="deleteFile('${encodeURIComponent(name)}')">Delete</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function uploadFile() {
+      if (!chosenFile) {
+        showBanner('Please choose or drag a file first.', true);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', chosenFile);
+      fd.append('note', document.getElementById('note-input').value);
+
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(data.error || 'Upload failed', true);
+        return;
+      }
+      showBanner(`Uploaded <strong>${chosenFile.name}</strong> to Azure Blob Storage.`);
+      chosenFile = null;
+      document.getElementById('file-input').value = '';
+      document.getElementById('note-input').value = '';
+      document.getElementById('selected-label').textContent = 'Drag files here or choose from your computer';
+      loadFiles();
+    }
+
+    async function shareFile(encodedName) {
+      const res = await fetch(`/api/share/${encodedName}`);
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(data.error || 'Failed to generate SAS link', true);
+        return;
+      }
+      const url = data.url || data.sas_url;
+      showBanner(`Temporary SAS Share Link: <span class="share-url">${url}</span>`, false, url);
+    }
+
+    async function deleteFile(encodedName) {
+      const res = await fetch(`/api/delete/${encodedName}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(data.error || 'Delete failed', true);
+        return;
+      }
+      showBanner('File deleted from Azure Blob Storage.');
+      loadFiles();
     }
 
     loadFiles();
